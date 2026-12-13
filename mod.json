@@ -1,0 +1,25 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "piano-roll-cursor-highlight",
+    "name": "Piano Roll: Highlight Under Cursor",
+    "area": "Piano Roll",
+    "version": "0.1.0",
+    "author": "panamatsu",
+    "description": "Highlights the key row under the mouse in the note editor, lights its piano key and names its note beside the cursor",
+    "homepage": "https://github.com/panamatsu/piano-roll-cursor-highlight",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.4",
+    "platform": "windows",
+    "architecture": "x64"
+  },
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    }
+  }
+}

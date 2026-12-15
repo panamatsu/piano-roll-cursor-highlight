@@ -40,7 +40,61 @@ public final class PianoRollCursorHighlight {
     private static final iok LABEL_TEXT = new iok(0.92f, 0.92f, 0.92f, 1.0f);
     private static final String[] NAMES = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
-    private static final Bml.Mod MOD = Bml.mod("piano-roll-cursor-highlight");
+    static final Bml.Mod MOD = Bml.mod("piano-roll-cursor-highlight");
+    private static final bml.api.Settings STORE = MOD.settings();
+
+    /** Settings > Patchbay: the row tint with its lit key, and the note name beside the cursor. */
+    /** Read once from the store, then kept here: paints read it on every frame. */
+    private static volatile boolean rowOn = STORE.getBoolean("row", true);
+
+    static boolean rowOn() {
+        return rowOn;
+    }
+
+    static void setRowOn(boolean on) {
+        rowOn = on;
+        STORE.putBoolean("row", on);
+        repaintAll();
+    }
+
+    /** Read once from the store, then kept here: paints read it on every frame. */
+    private static volatile boolean boxOn = STORE.getBoolean("box", true);
+
+    static boolean boxOn() {
+        return boxOn;
+    }
+
+    static void setBoxOn(boolean on) {
+        boxOn = on;
+        STORE.putBoolean("box", on);
+        repaintAll();
+    }
+
+    /** Read once from the store, then kept here: paints read it on every frame. */
+    private static volatile boolean labelOn = STORE.getBoolean("label", true);
+
+    static boolean labelOn() {
+        return labelOn;
+    }
+
+    static void setLabelOn(boolean on) {
+        labelOn = on;
+        STORE.putBoolean("label", on);
+        repaintAll();
+    }
+
+    private static void repaintAll() {
+        try {
+            for (kig g : new ArrayList<>(GRIDS)) {
+                g.qlO();
+            }
+            for (uJ2 keyboard : new ArrayList<>(KEYBOARDS)) {
+                keyboard.qlO();
+            }
+        } catch (Throwable t) {
+            error("repaint", t);
+        }
+    }
     private static int errors;
 
     private static void error(String where, Throwable t) {
@@ -148,7 +202,17 @@ public final class PianoRollCursorHighlight {
             before.qlO(); // repaint
         }
         if (next != null) {
-            next.qlO(); // the label follows the mouse
+            if (next != before) {
+                next.qlO(); // a new grid: all of it
+            } else {
+                // The same grid: only what changed, so a big grid with many notes keeps up with the mouse.
+                if (beforeKey != nextKey) {
+                    repaintRow(next, beforeKey);
+                    repaintRow(next, nextKey);
+                }
+                repaintArea(next, labelX, labelY, labelW, labelH); // where the label was
+                repaintArea(next, x - LABEL_REACH, y - LABEL_REACH_Y, 2 * LABEL_REACH, 2 * LABEL_REACH_Y); // and will be
+            }
         }
         if (beforeKey != nextKey || before != next) {
             for (uJ2 keyboard : new ArrayList<>(KEYBOARDS)) {
@@ -157,12 +221,82 @@ public final class PianoRollCursorHighlight {
         }
     }
 
+    /** How far from the cursor the label can reach, in pixels: room for the widest name on either side. */
+    private static final double LABEL_REACH = 90;
+    private static final double LABEL_REACH_Y = 30;
+
+    // The label's box: the look of the arranger curve button's pill (Arranger: Curve Button on Automation Selections).
+    private static final iok BOX_FILL = new iok(0x30 / 255f, 0x30 / 255f, 0x30 / 255f, 1f);
+    private static final iok BOX_EDGE = new iok(0x4a / 255f, 0x4a / 255f, 0x4a / 255f, 1f);
+    private static final iok BOX_SHADOW = new iok(0f, 0f, 0f, 0.35f);
+    private static final iok BOX_SHADOW_SOFT = new iok(0f, 0f, 0f, 0.20f);
+    private static final iok BOX_HIGHLIGHT = new iok(1f, 1f, 1f, 0.07f);
+    private static final double BOX_PAD_X = 6;
+    private static final double BOX_PAD_Y = 3;
+    private static final double KAPPA = 0.5523; // a quarter circle as a cubic
+
+    /** Starts a new path: a rectangle with round corners of radius r. */
+    private static void roundRect(SYo g, double x, double y, double w, double h, double r) {
+        double k = r * KAPPA;
+        g.nVd(); // new path
+        g.MRY(x + r, y); // move to
+        g.cfM(x + w - r, y); // line to
+        g.cfM(x + w - r + k, y, x + w, y + r - k, x + w, y + r); // curve to
+        g.cfM(x + w, y + h - r);
+        g.cfM(x + w, y + h - r + k, x + w - r + k, y + h, x + w - r, y + h);
+        g.cfM(x + r, y + h);
+        g.cfM(x + r - k, y + h, x, y + h - r + k, x, y + h - r);
+        g.cfM(x, y + r);
+        g.cfM(x, y + r - k, x + r - k, y, x + r, y);
+    }
+
+    /** The box under the label: shadow, body, top light and edge, as the curve button draws its pill. */
+    private static void box(SYo g, double x, double y, double w, double h) {
+        double r = Math.min(4, h / 2);
+        roundRect(g, x, y + 2, w, h, r);
+        g.Hnt(BOX_SHADOW); // fill colour
+        g.wGc(); // fill
+        roundRect(g, x - 1, y + 1, w + 2, h + 1, r);
+        g.Hnt(BOX_SHADOW_SOFT);
+        g.wGc();
+        roundRect(g, x, y, w, h, r);
+        g.Hnt(BOX_FILL);
+        g.wGc();
+        g.cfM(x + r / 2, y + 0.5, w - r, 1, BOX_HIGHLIGHT); // fills a rectangle: the top light
+        roundRect(g, x + 0.5, y + 0.5, w - 1, h - 1, r);
+        g.MRY(BOX_EDGE); // stroke colour
+        g.IwV(1.0); // line width
+        g.hbP(); // stroke
+    }
+    /** Where the label was last painted, in the grid's own pixels (0 wide when it wasn't). */
+    private static double labelX, labelY, labelW, labelH;
+
+    /** Repaints a rectangle of a grid, in its own pixels; MRY clips it to the grid. */
+    private static void repaintArea(kig g, double x, double y, double w, double h) {
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        long x0 = (long) Math.floor(x) - 2;
+        long y0 = (long) Math.floor(y) - 2;
+        g.MRY(x0, y0, (long) Math.ceil(x + w) + 2 - x0, (long) Math.ceil(y + h) + 2 - y0);
+    }
+
+    /** Repaints a key's row across the grid. */
+    private static void repaintRow(kig g, int k) {
+        if (k < 0) {
+            return;
+        }
+        double a = g.ucQ(k);
+        double b = g.ucQ(k + 1);
+        repaintArea(g, 0, Math.min(a, b), g.Sxo(), Math.abs(a - b)); // Sxo: the grid's width
+    }
+
     /** The grid's background, before its grid lines and notes. */
     @Hook(id = "row", target = kig.class,
             method = "MRY(Lcom/bitwig/graphics/SYo;DDLcom/bitwig/base/geom/DlD;)V", at = At.BEFORE_RETURN, allReturns = true)
     public static void row(@This kig self, @Arg(0) SYo canvas, @Arg(3) DlD area) {
         GRIDS.add(self);
-        if (self != grid || key < 0) {
+        if (self != grid || key < 0 || !rowOn()) {
             return;
         }
         try {
@@ -186,7 +320,7 @@ public final class PianoRollCursorHighlight {
     /** The grid's top layer, after the notes: the note name next to the cursor. */
     @Hook(id = "label", target = kig.class, method = "MRY(Lcom/bitwig/graphics/SYo;)V", at = At.BEFORE_RETURN, allReturns = true)
     public static void label(@This kig self, @Arg(0) SYo canvas) {
-        if (self != grid || key < 0 || overNote || pressed) {
+        if (self != grid || key < 0 || overNote || pressed || !labelOn()) {
             return;
         }
         try {
@@ -203,10 +337,26 @@ public final class PianoRollCursorHighlight {
             }
             double baseline = mouseY - fe.Hnt() / 2 + fe.cfM(); // Hnt: the font's height; cfM: its ascent
             canvas.qoU(); // save the canvas state, restored by ucQ
+            boolean boxed = boxOn();
+            if (boxed && x > mouseX) {
+                x += BOX_PAD_X; // keep the box clear of the cursor on the right too
+            }
+            double top = baseline - fe.cfM();
+            if (boxed) {
+                box(canvas, x - BOX_PAD_X, top - BOX_PAD_Y, e.IwV() + 2 * BOX_PAD_X, fe.Hnt() + 2 * BOX_PAD_Y);
+            }
             canvas.cfM(font); // set the font; with a place, text and colour, cfM draws text
-            canvas.cfM(x + 1, baseline + 1, text, LABEL_SHADOW); // keeps it legible over notes and light rows
+            if (!boxed) {
+                canvas.cfM(x + 1, baseline + 1, text, LABEL_SHADOW); // keeps it legible over notes and light rows
+            }
             canvas.cfM(x, baseline, text, LABEL_TEXT);
             canvas.ucQ();
+            double pad = boxed ? BOX_PAD_X + 1 : 0;
+            double padY = boxed ? BOX_PAD_Y + 2 : 0;
+            labelX = x - pad;
+            labelY = top - padY;
+            labelW = e.IwV() + 1 + 2 * pad;
+            labelH = fe.Hnt() + 1 + 2 * padY + (boxed ? 2 : 0);
         } catch (Throwable t) {
             error("paint", t);
         }
@@ -217,7 +367,7 @@ public final class PianoRollCursorHighlight {
     public static void key(@This uJ2 self, @Arg(0) SYo canvas) {
         KEYBOARDS.add(self);
         kig over = grid;
-        if (over == null || key < 0) {
+        if (over == null || key < 0 || !rowOn()) {
             return;
         }
         try {

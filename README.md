@@ -12,6 +12,6 @@ In Settings > Patchbay, under **Piano Roll: Highlight Under Cursor**:
 - **Show the note name beside the cursor**: the note name.
 - **Put the note name in a box**: a dark rounded box behind the name, styled like the curve button of Arranger: Curve Button on Automation Selections. On by default.
 
-All three are on by default and take effect at once. Needs Framework: Settings 1.2.0-dev.8 or later.
+All three are on by default and take effect at once. Needs Framework: Settings 1.0.0 or later (included in Patchbay); with 1.2.0-dev.8 or later they sit on the shared Patchbay settings page.
 
 Built against Bitwig 6.1.4. Restart Bitwig after installing.
